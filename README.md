@@ -9,6 +9,6 @@ ONUS Lead Writer - _Browncap Studios_
 
 Predator Bug Feeder - _Royal Alberta Museum_
 
-Undergraduate Volunteer - _Myers Oceanographic Lab_
+Undergraduate Researcher - _Myers Oceanography Lab_ and _CHANGE Lab_
 
-VP of Events - _Aquatic Animals Association: University of Alberta_
+President Internal - _University of Alberta Improv Group_
