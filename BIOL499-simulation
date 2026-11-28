@@ -1,0 +1,203 @@
+# Code adapted from Caio Novais Fernandez Da Silva (cnovaisf@ualberta.ca) from the Myers Lab
+# used to simulate particles in the southern coast of Nova Scotia
+
+# used from Oct 2026 - Mar 2027
+
+import pandas as pd
+import numpy as np
+import os
+
+import warnings
+from datetime import timedelta
+import parcels
+from parcels import FileWarning
+
+# from data import DatasetHandler
+
+# fetch files
+def get_files():
+        # make sure to use "year-m-d"
+        dates = pd.date_range(start="2003-06-04" , end="2003-06-05", freq="D")
+        ufiles, vfiles, wfiles, tfiles = [], [], [], []
+        skipped_missing = []
+        skipped_duplicates = []
+        skipped_corrupted = []
+
+        for d in dates:
+            ufile = f"/mnt/storage6/clark/ANHA12/ECP024/ANHA12-ECP024_y{d.year:04d}m{d.month:02d}d{d.day:02d}_gridU.nc"
+            vfile = f"/mnt/storage6/clark/ANHA12/ECP024/ANHA12-ECP024_y{d.year:04d}m{d.month:02d}d{d.day:02d}_gridV.nc"
+            wfile = f"/mnt/storage6/clark/ANHA12/ECP024/ANHA12-ECP024_y{d.year:04d}m{d.month:02d}d{d.day:02d}_gridW.nc"
+            tfile = f"/mnt/storage6/clark/ANHA12/ECP024/ANHA12-ECP024_y{d.year:04d}m{d.month:02d}d{d.day:02d}_gridT.nc"
+            # icefile = f"{config.ICEMOD_FOLDER}{file_prefix}_y{d.year:04d}m{d.month:02d}d{d.day:02d}_icemod.nc"
+            # ekefile = f"{config.EKE_FOLDER}ARC60_HudLab_Daily_EKE_yy{d.year:04d}m{d.month:02d}d{d.day:02d}.nc"
+            if all(os.path.exists(f) for f in [ufile, vfile, wfile, tfile]):
+                print("if entered")
+                ufiles.append(ufile)
+                vfiles.append(vfile)
+                wfiles.append(wfile)
+                tfiles.append(tfile)
+                # icefiles.append(icefile)
+                # ekefiles.append(ekefile)
+            else:
+                date_str = d.strftime("%Y-%m-%d")
+                skipped_missing.append(date_str)
+                print(f"WARNING: Skipping {date_str} — one or more files missing")
+        return ufiles, vfiles, wfiles, tfiles
+###################
+
+# define kernels!!
+def keep_in_ocean(particle, fieldset, time):
+    if particle.state == parcels.StatusCode.ErrorThroughSurface:
+        particle.depth = 0.0
+        particle.state = parcels.StatusCode.Success
+
+
+def delete_error_particle(particle, fieldset, time):
+    if particle.state == parcels.StatusCode.ErrorOutOfBounds:
+        particle.delete()
+
+
+def check_domain_bounds(particle, fieldset, time):
+    if particle.lon > -61 and particle.lat > 42:
+        particle.delete()
+
+
+def sample_variables(particle, fieldset, time):
+    particle.temperature = fieldset.T[time, particle.depth, particle.lat, particle.lon]
+    particle.salinity = fieldset.S[time, particle.depth, particle.lat, particle.lon]
+    # particle.fwt348 = fieldset.fwt348[time, particle.depth, particle.lat, particle.lon]
+    # particle.somxl010 = fieldset.somxl010[time, particle.depth, particle.lat, particle.lon]
+    # particle.sossheig = fieldset.sossheig[time, particle.depth, particle.lat, particle.lon]
+    # particle.ileadfra = fieldset.ileadfra[time, particle.depth, particle.lat, particle.lon]
+    # particle.iicevelv = fieldset.iicevelv[time, particle.depth, particle.lat, particle.lon]
+    # particle.iicevelu = fieldset.iicevelu[time, particle.depth, particle.lat, particle.lon]
+    # particle.iicethic = fieldset.iicethic[time, particle.depth, particle.lat, particle.lon]
+    # particle.EKE = fieldset.EKE[time, particle.depth, particle.lat, particle.lon]
+
+####################
+
+# define what happens when I run the simulation
+def run_simulation():
+    warnings.simplefilter("ignore", FileWarning)
+    warnings.filterwarnings(
+        action="ignore", category=UserWarning, message=".*The specified chunks separate the stored chunks.*"
+    )
+    mesh_mask = "/mnt/storage6/clark/ANHA12/mesh/ANHA12_mesh_hgr.nc"
+
+    ufiles, vfiles, wfiles, tfiles = get_files()
+
+    filenames = {
+        "U": {"lon": mesh_mask, "lat": mesh_mask, "depth": wfiles[0], "data": ufiles},
+        "V": {"lon": mesh_mask, "lat": mesh_mask, "depth": wfiles[0], "data": vfiles},
+        "W": {"lon": mesh_mask, "lat": mesh_mask, "depth": wfiles[0], "data": wfiles},
+        "T": {"lon": mesh_mask, "lat": mesh_mask, "depth": wfiles[0], "data": tfiles},
+        "S": {"lon": mesh_mask, "lat": mesh_mask, "depth": wfiles[0], "data": tfiles},
+        # "fwt348": {"lon": mesh_mask, "lat": mesh_mask, "data": tfiles},
+        # "somxl010": {"lon": mesh_mask, "lat": mesh_mask, "data": tfiles},
+        # "sossheig": {"lon": mesh_mask, "lat": mesh_mask, "data": tfiles},
+        # "ileadfra": {"lon": mesh_mask, "lat": mesh_mask, "data": icefiles},
+        # "iicevelv": {"lon": mesh_mask, "lat": mesh_mask, "data": icefiles},
+        # "iicevelu": {"lon": mesh_mask, "lat": mesh_mask, "data": icefiles},
+        # "iicethic": {"lon": mesh_mask, "lat": mesh_mask, "data": icefiles},
+    }
+
+    variables = {
+        "V": "vomecrty",
+        "U": "vozocrtx",
+        "W": "vovecrtz",
+        "T": "votemper",
+        "S": "vosaline",
+        # "fwt348": "fwt348",
+        # "somxl010": "somxl010",
+        # "sossheig": "sossheig",
+        # "ileadfra": "ileadfra",
+        # "iicevelv": "iicevelv",
+        # "iicevelu": "iicevelu",
+        # "iicethic": "iicethic",
+    }
+
+    c_grid_dimensions = {
+        "lon": "glamf",
+        "lat": "gphif",
+        "depth": "depthw",
+        "time": "time_counter",
+    }
+    
+    c_grid_dimensions_2d = {
+        "lon": "glamf",
+        "lat": "gphif",
+        "time": "time_counter",
+    }
+
+    dimensions = {
+        "U": c_grid_dimensions,
+        "V": c_grid_dimensions,
+        "W": c_grid_dimensions,
+        "T": c_grid_dimensions,
+        "S": c_grid_dimensions,
+        # "fwt348": c_grid_dimensions_2d,
+        # "somxl010": c_grid_dimensions_2d,
+        # "sossheig": c_grid_dimensions_2d,
+        # "ileadfra": c_grid_dimensions_2d,
+        # "iicevelv": c_grid_dimensions_2d,
+        # "iicevelu": c_grid_dimensions_2d,
+        # "iicethic": c_grid_dimensions_2d,
+    }
+
+    fieldset = parcels.FieldSet.from_nemo(
+        filenames,
+        variables,
+        dimensions,
+        chunksize=False,
+        allow_time_extrapolation=True,
+    )    
+
+    print("fieldset entered")
+    # Load EKE separately since it lacks a time dimension in its netcdf files
+    # eke_filenames = {"EKE": {"lon": mesh_mask, "lat": mesh_mask, "depth": wfiles[0], "data": ekefiles}}
+    # eke_variables = {"EKE": "EKE"}
+    # eke_dimensions = {"EKE": {"lon": "glamf", "lat": "gphif", "depth": "depthw"}}
+    # fs_eke = parcels.FieldSet.from_netcdf(
+    #     eke_filenames, eke_variables, eke_dimensions,
+    #     timestamps=valid_times,
+    #     allow_time_extrapolation=True,
+    #     chunksize=False,
+    # )
+
+    # fieldset.add_field(fs_eke.EKE)
+
+    NewParticle = parcels.JITParticle.add_variables([
+        "temperature", "salinity",
+        # "fwt348", "somxl010", "sossheig",
+        # "ileadfra", "iicevelv", "iicevelu", "iicethic",
+        # "EKE",
+    ])
+
+    pset = parcels.ParticleSet.from_line(
+        fieldset=fieldset,
+        pclass=NewParticle,
+        start=(-65.6653, 43.3651300),
+        finish=(-65.6422978, 43.3909961),
+        size= 5,
+        depth=np.linspace(0, 5, 5),
+        repeatdt=0,
+    )
+
+    output_file = pset.ParticleFile(
+        name = f'/mnt/storage6/keane/Outputs/output_file.zarr',
+        outputdt=timedelta(hours=(24)),
+        chunks=(25000, 180),
+    )
+
+    kernels = [parcels.AdvectionRK4_3D, check_domain_bounds, sample_variables, delete_error_particle, keep_in_ocean]
+
+    print("kernels reached")
+
+    pset.execute(
+        kernels,
+        runtime=timedelta(days=1),
+        dt=timedelta(minutes=(60*24)),
+        output_file=output_file,
+    )
+
+run_simulation()
